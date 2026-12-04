@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Treasure Field</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#e8f7ff;color:#1c2b4a}
+header{background:#2b59c3;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:18px}
+#stars{font-size:20px}
+.wrap{max-width:680px;margin:0 auto;padding:12px}
+p.hint{margin:6px 0 12px;text-align:center;font-size:15px}
+#field{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cell{position:relative;aspect-ratio:1;border-radius:16px;background:#fff7d6;border:3px dashed #e1b84a;overflow:hidden}
+.under{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;color:#c9a227}
+.fig{position:absolute;inset:0;border:none;border-radius:13px;font-size:46px;cursor:pointer;transition:transform .6s cubic-bezier(.3,1.3,.5,1);box-shadow:0 3px 0 rgba(0,0,0,.2)}
+.fig:active{filter:brightness(.95)}
+.fig.moved{transform:translateX(112%) rotate(25deg);pointer-events:none}
+.cell.done{background:#d7f7d6;border-color:#3cb043;border-style:solid}
+.cell.open .under{font-size:30px;animation:pop .4s}
+@keyframes pop{from{transform:scale(.2)}to{transform:scale(1)}}
+#modal{position:fixed;inset:0;background:rgba(15,25,60,.55);display:none;align-items:center;justify-content:center;padding:14px}
+#modal.show{display:flex}
+.card{background:#fff;border-radius:20px;padding:20px;max-width:440px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tag{display:inline-block;background:#ffcf33;border-radius:10px;padding:3px 10px;font-size:13px;font-weight:700;margin-bottom:8px}
+.q{font-size:22px;font-weight:700;margin:4px 0 6px}
+.ru{font-size:14px;color:#556;margin-bottom:12px}
+.opt{display:block;width:100%;padding:13px;margin:8px 0;border-radius:12px;border:2px solid #2b59c3;background:#fff;font-size:20px;font-weight:600;cursor:pointer}
+.opt:active{background:#e6edff}
+.opt.ok{background:#3cb043;color:#fff;border-color:#3cb043}
+.opt.bad{background:#ff6b6b;color:#fff;border-color:#ff6b6b;animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#msg{min-height:26px;font-weight:700;margin-top:6px}
+#win{display:none;text-align:center;font-size:24px;padding:20px;background:#fff;border-radius:18px;margin-top:14px}
+button.reset{margin-top:10px;padding:10px 18px;border-radius:10px;border:none;background:#2b59c3;color:#fff;font-size:16px;cursor:pointer}
+</style></head><body>
+<header><span>Treasure Field</span><span id="stars">0 / 12</span></header>
+<div class="wrap">
+<p class="hint">Push a figure aside. Answer the question and find the treasure!<br>Сдвинь фигурку, ответь на вопрос и найди сокровище!</p>
+<div id="field"></div>
+<div id="win">Super job! You found all treasures!<br><span id="final"></span><br><button class="reset" onclick="start()">Play again</button></div>
+</div>
+<div id="modal"><div class="card"><span class="tag" id="tag"></span><div class="q" id="q"></div><div class="ru" id="ru"></div><div id="opts"></div><div id="msg"></div></div></div>
+<script>
+var Q=[
+["Comparatives","An elephant is ___ than a dog.","слон больше собаки",["bigger","biggest","more big"],0],
+["Superlatives","The cheetah is the ___ animal.","гепард самое быстрое животное",["fast","faster","fastest"],2],
+["Comparatives","Maths is ___ than English for me.","математика труднее",["difficulter","more difficult","most difficult"],1],
+["Superlatives","This is the ___ pizza in the world.","самая вкусная",["good","better","best"],2],
+["Prepositions","The book is ___ the table.","книга лежит НА столе",["in","on","under"],1],
+["Prepositions","The ball is ___ the bed.","мяч ПОД кроватью",["on","between","under"],2],
+["Prepositions","The school is ___ the park and the shop.","школа МЕЖДУ парком и магазином",["between","in","at"],0],
+["Prepositions","My bag is ___ my desk.","сумка РЯДОМ со столом",["next to","in","on"],0],
+["Present Simple","She ___ football every day.","она играет",["play","plays","playing"],1],
+["Present Simple","I ___ milk in the morning.","я пью",["drinks","drink","drinking"],1],
+["Present Simple","He ___ not like fish.","он не любит",["do","is","does"],2],
+["Present Simple","My dad ___ to work by car.","папа ездит",["go","goes","going"],1]
+];
+var FIG=["🐻","🦊","🐼","🐸","🐵","🦁","🐯","🐰","🐶","🐱","🦄","🐧"];
+var COL=["#ffd6a5","#ffadad","#caffbf","#9bf6ff","#bdb2ff","#fdffb6","#ffc6ff","#a0c4ff","#ffd6a5","#caffbf","#ffadad","#9bf6ff"];
+var PRIZE=["💎","🏆","👑","🎁","⭐","🪙","🍭","🎈","🚀","🎨","🏅","🧸"];
+var done=0,cur=-1,mistakes=0,order=[];
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+function start(){
+  done=0;mistakes=0;cur=-1;order=shuffle(Q.map(function(_,i){return i}));
+  var f=document.getElementById("field");f.innerHTML="";
+  document.getElementById("win").style.display="none";
+  upd();
+  for(var i=0;i<12;i++){
+    (function(i){
+      var c=document.createElement("div");c.className="cell";c.id="c"+i;
+      c.innerHTML='<div class="under">?</div><button class="fig" style="background:'+COL[i]+'" id="f'+i+'">'+FIG[i]+'</button>';
+      f.appendChild(c);
+      c.querySelector(".fig").onclick=function(){openQ(i)};
+    })(i);
+  }
+}
+function upd(){document.getElementById("stars").textContent=done+" / 12 ⭐"}
+function openQ(i){
+  cur=i;document.getElementById("f"+i).classList.add("moved");
+  var q=Q[order[i]];
+  document.getElementById("tag").textContent=q[0];
+  document.getElementById("q").textContent=q[1];
+  document.getElementById("ru").textContent=q[2];
+  document.getElementById("msg").textContent="";
+  var o=document.getElementById("opts");o.innerHTML="";
+  q[3].forEach(function(t,k){
+    var b=document.createElement("button");b.className="opt";b.textContent=t;
+    b.onclick=function(){answer(b,k===q[4])};o.appendChild(b);
+  });
+  setTimeout(function(){document.getElementById("modal").classList.add("show")},350);
+}
+function answer(b,ok){
+  var m=document.getElementById("msg");
+  if(ok){
+    b.classList.add("ok");m.textContent="Correct! ✅";
+    Array.prototype.forEach.call(document.querySelectorAll(".opt"),function(x){x.disabled=true});
+    setTimeout(function(){
+      document.getElementById("modal").classList.remove("show");
+      var c=document.getElementById("c"+cur);c.classList.add("done","open");
+      c.querySelector(".under").textContent=PRIZE[cur];
+      done++;upd();
+      if(done===12){document.getElementById("final").textContent="Mistakes: "+mistakes;document.getElementById("win").style.display="block";window.scrollTo(0,document.body.scrollHeight)}
+    },700);
+  }else{
+    mistakes++;b.classList.add("bad");b.disabled=true;m.textContent="Try again! 💪";
+  }
+}
+start();
+</script></body></html>
